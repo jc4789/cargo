@@ -1584,7 +1584,7 @@ fn run_with_library_paths() {
                         assert!(paths.contains(&r#"{}"#.into()));
                     }}
                 "##,
-                dylib_path_envvar(),
+                dylib_path_envvar().unwrap(),
                 dir1.display(),
                 dir2.display()
             ),
@@ -1647,7 +1647,7 @@ fn library_paths_sorted_alphabetically() {
                         assert_eq!("zzzzzzz", paths[2].file_name().unwrap().to_string_lossy());
                     }}
                 "##,
-                dylib_path_envvar()
+                dylib_path_envvar().unwrap()
             ),
         )
         .build();

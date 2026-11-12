@@ -750,6 +750,32 @@ mod imp {
     }
 }
 
+/// Nocturne：アプリを置き換える口は無い。子を起こして待ち、その終わりを返す。Ctrl+C は端末のシェルが
+/// 前面の仕事を木ごと止める（docs/nocturne-native-abi.md §4）ので、ここで受けない。
+#[cfg(target_os = "nocturne")]
+mod imp {
+    use super::ProcessBuilder;
+    use anyhow::Result;
+    use std::io;
+    use std::process::ExitStatus;
+
+    pub fn exec_replace(process_builder: &ProcessBuilder) -> Result<()> {
+        process_builder.exec()
+    }
+
+    /// 起動の引数と環境の文字が `N_LAUNCH_MAX_BYTES` を超えた。
+    pub fn command_line_too_big(err: &io::Error) -> bool {
+        err.raw_os_error() == Some(libc::N_ERR_TOO_MANY_ARGUMENTS as i32)
+    }
+
+    /// Nocturne はアプリが使ったメモリーの一番高い所を記録しない。
+    pub fn wait_with_peak_rss(
+        mut child: std::process::Child,
+    ) -> io::Result<(ExitStatus, Option<u64>)> {
+        child.wait().map(|status| (status, None))
+    }
+}
+
 #[cfg(windows)]
 mod imp {
     use super::{ProcessBuilder, ProcessError};

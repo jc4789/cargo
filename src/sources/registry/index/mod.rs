@@ -192,12 +192,16 @@ impl IndexSummary {
 }
 
 fn index_package_to_summary(
-    pkg: IndexPackage<'_>,
+    mut pkg: IndexPackage<'_>,
     source_id: SourceId,
     cli_unstable: &CliUnstable,
 ) -> CargoResult<Summary> {
     // ****CAUTION**** Please be extremely careful with returning errors, see
     // `IndexSummary::parse` for details
+    if let Some(port) = super::port::find(source_id, &pkg.name, &pkg.vers)? {
+        port.retarget(&mut pkg.deps)?;
+        port.add(&mut pkg.deps);
+    }
     let pkgid = PackageId::new(pkg.name.as_ref().into(), pkg.vers, source_id);
     let deps = pkg
         .deps

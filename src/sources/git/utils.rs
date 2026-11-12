@@ -9,7 +9,9 @@ use crate::sources::git::source::GitSource;
 use crate::sources::source::Source as _;
 use crate::util::HumanBytes;
 use crate::util::errors::{CargoResult, GitCliError};
+#[cfg(not(target_os = "nocturne"))]
 use crate::util::network::http::http_handle;
+#[cfg(not(target_os = "nocturne"))]
 use crate::util::network::http::needs_custom_http_transport;
 use crate::util::{GlobalContext, IntoUrl, MetricsCounter, Progress, network};
 use crate::workspace::{GitReference, SourceId};
@@ -26,6 +28,7 @@ use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::str;
+#[cfg(not(target_os = "nocturne"))]
 use std::sync::Once;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -1524,7 +1527,9 @@ fn fetch_with_libgit2(
 ) -> CargoResult<()> {
     debug!(target: "git-fetch", backend = "libgit2");
 
+    #[cfg(not(target_os = "nocturne"))]
     static INIT: Once = Once::new();
+    #[cfg(not(target_os = "nocturne"))]
     INIT.call_once(|| {
         // SAFETY:
         //
@@ -1599,6 +1604,7 @@ fn fetch_with_libgit2(
 /// # Safety
 ///
 /// See [git2_curl::register]
+#[cfg(not(target_os = "nocturne"))]
 #[tracing::instrument(skip_all)]
 unsafe fn init_git_transports(gctx: &GlobalContext) {
     match needs_custom_http_transport(gctx) {

@@ -1,7 +1,10 @@
-use std::{fs::File, io::Error};
+#[cfg(any(unix, windows))]
+use std::fs::File;
+use std::io::Error;
 
 /// Reset stdin and stdout to the attached console / tty for the duration of the closure.
 /// If no console is available, stdin and stdout will be redirected to null.
+#[cfg(any(unix, windows))]
 pub fn stdin_stdout_to_console<F, T>(f: F) -> Result<T, Error>
 where
     F: FnOnce() -> T,
@@ -16,6 +19,19 @@ where
     Ok(f())
 }
 
+/// Nocturne の提供者が開ける端末は無い：標準の入力と出力は cargo との管で、ほかに利用者へ聞く道が無い。
+#[cfg(target_os = "nocturne")]
+pub fn stdin_stdout_to_console<F, T>(_f: F) -> Result<T, Error>
+where
+    F: FnOnce() -> T,
+{
+    Err(Error::new(
+        std::io::ErrorKind::Unsupported,
+        "Nocturne の資格情報の提供者には、利用者へ聞く端末が無い",
+    ))
+}
+
+#[cfg(any(unix, windows))]
 enum Stdio {
     Stdin,
     Stdout,
@@ -133,7 +149,7 @@ mod imp {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, any(unix, windows)))]
 mod test {
     use std::fs::OpenOptions;
     use std::io::{Seek, Write};

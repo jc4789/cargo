@@ -477,6 +477,12 @@ fn error_unsupported(err: &std::io::Error) -> bool {
     }
 }
 
+/// Nocturne の錠（`n_document_claim`）は C: のどの文書にもある。
+#[cfg(target_os = "nocturne")]
+fn error_unsupported(err: &std::io::Error) -> bool {
+    err.kind() == std::io::ErrorKind::Unsupported
+}
+
 #[cfg(windows)]
 fn error_unsupported(err: &std::io::Error) -> bool {
     use windows_sys::Win32::Foundation::ERROR_INVALID_FUNCTION;

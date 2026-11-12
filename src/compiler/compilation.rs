@@ -359,19 +359,13 @@ impl<'gctx> Compilation<'gctx> {
         Ok(builder)
     }
 
-    /// Prepares a new process with an appropriate environment to run against
-    /// the artifacts produced by the build process.
-    ///
-    /// The package argument is also used to configure environment variables as
-    /// well as the working directory of the child process.
-    fn fill_env(
+    /// 子が動的な library を探す道：組みの出力と、もとの探す道の変数の値。
+    fn dylib_search_path(
         &self,
-        mut cmd: ProcessBuilder,
         pkg: &Package,
-        script_metas: Option<&Vec<UnitHash>>,
         kind: CompileKind,
-        tool_kind: ToolKind,
-    ) -> CargoResult<ProcessBuilder> {
+        tool_kind: &ToolKind,
+    ) -> Vec<PathBuf> {
         let mut search_path = Vec::new();
         if tool_kind.is_rustc_tool() {
             if matches!(tool_kind, ToolKind::Rustdoc) {
@@ -429,9 +423,26 @@ impl<'gctx> Compilation<'gctx> {
             search_path.push(PathBuf::from("/usr/local/lib"));
             search_path.push(PathBuf::from("/usr/lib"));
         }
-        let search_path = paths::join_paths(&search_path, paths::dylib_path_envvar())?;
+        search_path
+    }
 
-        cmd.env(paths::dylib_path_envvar(), &search_path);
+    /// Prepares a new process with an appropriate environment to run against
+    /// the artifacts produced by the build process.
+    ///
+    /// The package argument is also used to configure environment variables as
+    /// well as the working directory of the child process.
+    fn fill_env(
+        &self,
+        mut cmd: ProcessBuilder,
+        pkg: &Package,
+        script_metas: Option<&Vec<UnitHash>>,
+        kind: CompileKind,
+        tool_kind: ToolKind,
+    ) -> CargoResult<ProcessBuilder> {
+        if let Some(var) = paths::dylib_path_envvar() {
+            let search_path = self.dylib_search_path(pkg, kind, &tool_kind);
+            cmd.env(var, &paths::join_paths(&search_path, var)?);
+        }
         if let Some(meta_vec) = script_metas {
             for meta in meta_vec {
                 if let Some(env) = self.extra_env.get(meta) {

@@ -34,10 +34,13 @@ pub fn join_paths<T: AsRef<OsStr>>(paths: &[T], env: &str) -> Result<OsString> {
 }
 
 /// Returns the name of the environment variable used for searching for
-/// dynamic libraries.
-pub fn dylib_path_envvar() -> &'static str {
-    if cfg!(windows) {
-        "PATH"
+/// dynamic libraries, or `None` when the system has none: Nocturne の利用者の空間の像は
+/// 完全なパスで開く（C ライブラリーの `n_library_open`）ので、探す道の変数が無い。
+pub fn dylib_path_envvar() -> Option<&'static str> {
+    if cfg!(target_os = "nocturne") {
+        None
+    } else if cfg!(windows) {
+        Some("PATH")
     } else if cfg!(target_os = "macos") {
         // When loading and linking a dynamic library or bundle, dlopen
         // searches in LD_LIBRARY_PATH, DYLD_LIBRARY_PATH, PWD, and
@@ -54,13 +57,13 @@ pub fn dylib_path_envvar() -> &'static str {
         // Also, DYLD_LIBRARY_PATH appears to have significant performance
         // penalty starting in 10.13. Cargo's testsuite ran more than twice as
         // slow with it on CI.
-        "DYLD_FALLBACK_LIBRARY_PATH"
+        Some("DYLD_FALLBACK_LIBRARY_PATH")
     } else if cfg!(target_os = "aix") {
-        "LIBPATH"
+        Some("LIBPATH")
     } else if cfg!(target_os = "haiku") {
-        "LIBRARY_PATH"
+        Some("LIBRARY_PATH")
     } else {
-        "LD_LIBRARY_PATH"
+        Some("LD_LIBRARY_PATH")
     }
 }
 
@@ -69,7 +72,7 @@ pub fn dylib_path_envvar() -> &'static str {
 /// Note that some operating systems will have defaults if this is empty that
 /// will need to be dealt with.
 pub fn dylib_path() -> Vec<PathBuf> {
-    match env::var_os(dylib_path_envvar()) {
+    match dylib_path_envvar().and_then(env::var_os) {
         Some(var) => env::split_paths(&var).collect(),
         None => Vec::new(),
     }
@@ -399,6 +402,11 @@ pub fn path2bytes(path: &Path) -> Result<&[u8]> {
         use std::os::unix::prelude::*;
         Ok(path.as_os_str().as_bytes())
     }
+    #[cfg(target_os = "nocturne")]
+    {
+        use std::os::nocturne::ffi::OsStrExt;
+        Ok(path.as_os_str().as_bytes())
+    }
     #[cfg(windows)]
     {
         match path.as_os_str().to_str() {
@@ -416,6 +424,11 @@ pub fn bytes2path(bytes: &[u8]) -> Result<PathBuf> {
     #[cfg(unix)]
     {
         use std::os::unix::prelude::*;
+        Ok(PathBuf::from(OsStr::from_bytes(bytes)))
+    }
+    #[cfg(target_os = "nocturne")]
+    {
+        use std::os::nocturne::ffi::OsStrExt;
         Ok(PathBuf::from(OsStr::from_bytes(bytes)))
     }
     #[cfg(windows)]
@@ -633,6 +646,11 @@ fn _link_or_copy(src: &Path, dst: &Path) -> Result<()> {
         // is only used for .dSYM directories on macos, but this shouldn't be
         // accidentally relied upon.
         use std::os::windows::fs::symlink_dir as symlink;
+        /// Nocturne にリンクは無い：下の写しへ落ちる。
+        #[cfg(target_os = "nocturne")]
+        fn symlink(_: &Path, _: &Path) -> io::Result<()> {
+            Err(io::Error::new(io::ErrorKind::Unsupported, "Nocturne にリンクは無い"))
+        }
 
         let dst_dir = dst.parent().unwrap();
         let src = if src.starts_with(dst_dir) {

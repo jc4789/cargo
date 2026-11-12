@@ -51,7 +51,7 @@ filetime = "0.2.27"
 flate2 = { version = "1.1.9", default-features = false, features = ["zlib-rs"] }
 futures = { version = "0.3.32", default-features = false, features = ["std", "executor", "async-await"]}
 futures-timer = "3.0.3"
-git2 = { version = "0.21.0", features = ["https", "ssh"] }
+git2 = { version = "0.21.0", features = ["https"] }
 git2-curl = "0.22.0"
 # When updating this, also see if `gix-transport` further down needs updating or some auth-related tests will fail.
 gix = { version = "0.90.0", default-features = false, features = ["sha1", "progress-tree", "parallel", "dirwalk", "status"] }
@@ -67,6 +67,7 @@ http-auth = { version = "0.1.10", default-features = false }
 ignore = "0.4.25"
 im-rc = "15.1.0"
 indexmap = "2.13.0"
+is_executable = "1.0.6"
 itertools = "0.15.0"
 jiff = { version = "0.2.23", default-features = false, features = [ "std" ] }
 jobserver = "0.1.34"
@@ -132,7 +133,8 @@ winnow = "1.0.1"
 rust_2018_idioms = "warn" # TODO: could this be removed?
 # filetime uses the `emulate_second_only_system` cfg.
 # https://crates.io/crates/filetime/0.2.29/code/src/lib.rs#L82
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(emulate_second_only_system)'] }
+# target_os = "nocturne"：ホストの cargo を組む stage0 の rustc は Nocturne の target を知らない。
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(emulate_second_only_system)', 'cfg(target_os, values("nocturne"))'] }
 
 [workspace.lints.rustdoc]
 private_intra_doc_links = "allow"
@@ -177,14 +179,11 @@ clap = { workspace = true, features = ["wrap_help"] }
 clap_complete.workspace = true
 color-print.workspace = true
 crates-io.workspace = true
-curl = { workspace = true, features = ["http2"] }
-curl-sys.workspace = true
 filetime.workspace = true
 flate2.workspace = true
 futures.workspace = true
 futures-timer.workspace = true
 git2.workspace = true
-git2-curl.workspace = true
 gix.workspace = true
 glob.workspace = true
 heck.workspace = true
@@ -240,6 +239,20 @@ winnow.workspace = true
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true
 
+# Nocturne の HTTP の client は C ライブラリーの http.h：libgit2 はその上の運び手を持ち、cargo の要求も
+# それを通る。SSH の client は無い。
+[target.'cfg(not(target_os = "nocturne"))'.dependencies]
+curl = { workspace = true, features = ["http2"] }
+curl-sys.workspace = true
+git2 = { workspace = true, features = ["ssh"] }
+git2-curl.workspace = true
+gix = { workspace = true, features = ["blocking-http-transport-curl"] }
+
+[target.'cfg(target_os = "nocturne")'.dependencies]
+gix = { workspace = true, features = ["blocking-network-client"] }
+is_executable.workspace = true
+libc.workspace = true
+
 [target.'cfg(target_os = "linux")'.dependencies]
 cargo-credential-libsecret.workspace = true
 
@@ -287,15 +300,40 @@ test = false
 doc = false
 
 [features]
-default = ["http-transport-curl"]
+default = []
 vendored-openssl = ["openssl/vendored"]
 vendored-libgit2 = ["libgit2-sys/vendored"]
 # This is primarily used by rust-lang/rust distributing cargo the executable.
 all-static = ['vendored-openssl', 'curl/static-curl', 'curl/force-system-lib-on-osx', 'vendored-libgit2']
 # Exactly one of 'http-transport-curl' or 'http-transport-reqwest' must be enabled
-# when using Cargo as a library. By default, it is 'http-transport-curl'.
+# when using Cargo as a library outside Nocturne. Built by default for any system but Nocturne,
+# 'http-transport-curl' is a dependency of that system's.
 http-transport-curl = ["gix/blocking-http-transport-curl"]
 http-transport-reqwest = ["gix/blocking-http-transport-reqwest"]
 
 [lints]
 workspace = true
+
+[patch.crates-io]
+# Nocturne の部分を持つ libc（library/libc）と crates.io の crate（nocturne-crates、Nocturne の
+# ports/rust/build.py が取り出す）。
+libc = { path = "../../../library/libc" }
+anstyle-query = { path = "../../../nocturne-crates/anstyle-query-1.1.5" }
+cc = { path = "../../../nocturne-crates/cc-1.4.3" }
+filetime = { path = "../../../nocturne-crates/filetime-0.2.29" }
+getrandom = { path = "../../../nocturne-crates/getrandom-0.4.3" }
+git2 = { path = "../../../nocturne-crates/git2-0.21.0" }
+gix-config-value = { path = "../../../nocturne-crates/gix-config-value-0.21.1" }
+gix-sec = { path = "../../../nocturne-crates/gix-sec-0.16.0" }
+is_executable = { path = "../../../nocturne-crates/is_executable-1.0.6" }
+jobserver = { path = "../../../nocturne-crates/jobserver-0.1.34" }
+libgit2-sys = { path = "../../../nocturne-crates/libgit2-sys-0.18.7+1.9.6" }
+libsqlite3-sys = { path = "../../../nocturne-crates/libsqlite3-sys-0.38.1" }
+libz-sys = { path = "../../../nocturne-crates/libz-sys-1.1.29" }
+memmap2 = { path = "../../../nocturne-crates/memmap2-0.9.11" }
+os_info = { path = "../../../nocturne-crates/os_info-3.15.0" }
+tar = { path = "../../../nocturne-crates/tar-0.4.46" }
+tempfile = { path = "../../../nocturne-crates/tempfile-3.27.0" }
+url = { path = "../../../nocturne-crates/url-2.5.8" }
+# cargo の中の home（std の home_dir を使う）。
+home = { path = "crates/home" }

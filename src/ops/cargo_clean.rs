@@ -769,6 +769,13 @@ impl FileId {
         Some((FileId((meta.dev(), meta.ino())), meta.nlink() as u64))
     }
 
+    /// Nocturne：C: は一つで、文書の名は一つ（リンクが無い）。
+    #[cfg(target_os = "nocturne")]
+    fn new_with_link_count(meta: &fs::Metadata, _path: &Path) -> Option<(Self, u64)> {
+        use std::os::nocturne::fs::MetadataExt;
+        Some((FileId((0, meta.id())), 1))
+    }
+
     #[cfg(windows)]
     fn new_with_link_count(_meta: &fs::Metadata, path: &Path) -> Option<(Self, u64)> {
         use std::os::windows::ffi::OsStrExt;

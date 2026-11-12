@@ -1,5 +1,4 @@
 use anyhow::Error;
-use curl::easy::Easy;
 use http::Response;
 use std::fmt::{self, Write};
 use std::path::PathBuf;
@@ -40,28 +39,6 @@ pub struct HttpNotSuccessful {
 }
 
 impl HttpNotSuccessful {
-    pub fn new_from_handle(
-        handle: &mut Easy,
-        initial_url: &str,
-        body: Vec<u8>,
-        headers: Vec<String>,
-    ) -> HttpNotSuccessful {
-        let ip = handle.primary_ip().ok().flatten().map(|s| s.to_string());
-        let url = handle
-            .effective_url()
-            .ok()
-            .flatten()
-            .unwrap_or(initial_url)
-            .to_string();
-        HttpNotSuccessful {
-            code: handle.response_code().unwrap_or(0),
-            url,
-            ip,
-            body,
-            headers,
-        }
-    }
-
     pub fn new_from_response(response: Response<Vec<u8>>, url: &str) -> HttpNotSuccessful {
         let ip = response.client_ip().map(str::to_string);
         let url = response.effective_url().unwrap_or(url).to_string();

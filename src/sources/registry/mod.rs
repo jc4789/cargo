@@ -234,6 +234,9 @@ pub const CRATES_IO_DOMAIN: &str = "crates.io";
 struct LockMetadata {
     /// The version of `.cargo-ok` file
     v: u32,
+    /// The identity of the Nocturne port applied after unpacking (see [`port`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    nocturne_port: Option<String>,
 }
 
 /// A [`Source`] implementation for a local or a remote registry.
@@ -404,6 +407,7 @@ pub(crate) mod index;
 pub use index::IndexSummary;
 mod git_remote;
 mod local;
+pub(crate) mod port;
 
 /// Generates a unique name for [`SourceId`] to have a unique path to put their
 /// index files.
@@ -560,9 +564,11 @@ impl<'gctx> RegistrySource<'gctx> {
             .gctx
             .assert_package_cache_locked(CacheLockMode::DownloadExclusive, &path);
         let unpack_dir = path.parent().unwrap();
+        let port = port::find(self.source_id, pkg.name().as_str(), pkg.version())?;
+        let port_id = port.as_ref().map(|p| p.id.clone());
         match fs::read_to_string(path) {
             Ok(ok) => match serde_json::from_str::<LockMetadata>(&ok) {
-                Ok(lock_meta) if lock_meta.v == 1 => {
+                Ok(lock_meta) if lock_meta.v == 1 && lock_meta.nocturne_port == port_id => {
                     self.gctx
                         .deferred_global_last_use()?
                         .mark_registry_src_used(global_cache_tracker::RegistrySrc {
@@ -571,6 +577,10 @@ impl<'gctx> RegistrySource<'gctx> {
                             size: None,
                         });
                     return Ok(unpack_dir.to_path_buf());
+                }
+                Ok(lock_meta) if lock_meta.v == 1 => {
+                    tracing::debug!("the Nocturne port of {pkg} changed, unpacking again");
+                    paths::remove_dir_all(dst.as_path_unlocked())?;
                 }
                 _ => {
                     if ok == "ok" {
@@ -588,6 +598,9 @@ impl<'gctx> RegistrySource<'gctx> {
         dst.create_dir()?;
 
         let bytes_written = unpack(self.gctx, tarball, unpack_dir, &|_| true)?;
+        if let Some(port) = &port {
+            port.apply(unpack_dir)?;
+        }
         update_mtime_for_generated_files(unpack_dir);
 
         // Now that we've finished unpacking, create and write to the lock file to indicate that
@@ -599,7 +612,10 @@ impl<'gctx> RegistrySource<'gctx> {
             .open(&path)
             .with_context(|| format!("failed to open `{}`", path.display()))?;
 
-        let lock_meta = LockMetadata { v: 1 };
+        let lock_meta = LockMetadata {
+            v: 1,
+            nocturne_port: port_id,
+        };
         write!(ok, "{}", serde_json::to_string(&lock_meta).unwrap())?;
 
         self.gctx
@@ -892,8 +908,13 @@ impl<'gctx> Source for RegistrySource<'gctx> {
         self.get_pkg(package, &file).await
     }
 
+    /// crates.io の crate の中身は版で決まる。Nocturne の差分（[`port`]）を当てた crate は差分の身元でも変わる。
     fn fingerprint(&self, pkg: &Package) -> CargoResult<String> {
-        Ok(pkg.package_id().version().to_string())
+        let id = pkg.package_id();
+        Ok(match port::find(self.source_id, &id.name(), id.version())? {
+            Some(port) => format!("{}+nocturne-port.{}", id.version(), port.id),
+            None => id.version().to_string(),
+        })
     }
 
     fn describe(&self) -> String {

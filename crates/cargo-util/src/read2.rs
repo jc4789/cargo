@@ -81,6 +81,59 @@ mod imp {
     }
 }
 
+/// Nocturne：二つの管を一つずつのスレッドで読み、読んだ分を呼んだスレッドへ送る。`data` はいつも呼んだ
+/// スレッドで、届いた順に呼ばれる。管が閉じると、そのスレッドは終わりを送って去る。
+#[cfg(target_os = "nocturne")]
+mod imp {
+    use std::io::{self, Read};
+    use std::process::{ChildStderr, ChildStdout};
+    use std::sync::mpsc;
+    use std::thread;
+
+    type Chunk = (bool, io::Result<Vec<u8>>);
+
+    fn pump(is_out: bool, mut pipe: impl Read, tx: mpsc::Sender<Chunk>) {
+        let mut buf = vec![0; 64 * 1024];
+        loop {
+            let chunk = match pipe.read(&mut buf) {
+                Ok(n) => Ok(buf[..n].to_vec()),
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                Err(e) => Err(e),
+            };
+            let last = !matches!(&chunk, Ok(c) if !c.is_empty());
+            if tx.send((is_out, chunk)).is_err() || last {
+                return;
+            }
+        }
+    }
+
+    pub fn read2(
+        out_pipe: ChildStdout,
+        err_pipe: ChildStderr,
+        data: &mut dyn FnMut(bool, &mut Vec<u8>, bool),
+    ) -> io::Result<()> {
+        let (tx, rx) = mpsc::channel();
+        let err_tx = tx.clone();
+        thread::Builder::new().spawn(move || pump(true, out_pipe, tx))?;
+        thread::Builder::new().spawn(move || pump(false, err_pipe, err_tx))?;
+        let mut out = Vec::new();
+        let mut err = Vec::new();
+        let mut open = 2;
+        while open > 0 {
+            let (is_out, chunk) = rx.recv().expect("読むスレッドは終わりを送ってから去る");
+            let chunk = chunk?;
+            let done = chunk.is_empty();
+            if done {
+                open -= 1;
+            }
+            let dst = if is_out { &mut out } else { &mut err };
+            dst.extend_from_slice(&chunk);
+            data(is_out, dst, done);
+        }
+        Ok(())
+    }
+}
+
 #[cfg(windows)]
 mod imp {
     use std::io;

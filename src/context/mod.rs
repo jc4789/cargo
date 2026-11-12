@@ -82,7 +82,9 @@ use crate::util::OnceExt as _;
 use crate::util::VersionReqMatchMode;
 use crate::util::cache_lock::{CacheLock, CacheLockMode, CacheLocker};
 use crate::util::errors::CargoResult;
-use crate::util::network::http::{HandleConfiguration, configure_http_handle, http_handle};
+use crate::util::network::http::HandleConfiguration;
+#[cfg(not(target_os = "nocturne"))]
+use crate::util::network::http::{configure_http_handle, http_handle};
 use crate::util::network::http_async;
 use crate::util::restricted_names::is_glob_pattern;
 use crate::util::{CanonicalUrl, closest_msg, internal};
@@ -96,6 +98,7 @@ use cargo_util::paths;
 use cargo_util_schemas::manifest::RegistryName;
 use cargo_util_terminal::report::Level;
 use cargo_util_terminal::{Shell, Verbosity};
+#[cfg(not(target_os = "nocturne"))]
 use curl::easy::Easy;
 use itertools::Itertools;
 use serde::Deserialize;
@@ -226,6 +229,7 @@ pub struct GlobalContext {
     /// Cli flags of the form "-Z something"
     unstable_flags_cli: Option<Vec<String>>,
     /// A handle on curl easy mode for http calls
+    #[cfg(not(target_os = "nocturne"))]
     easy: OnceLock<Mutex<Easy>>,
     /// Cache of the `SourceId` for crates.io
     crates_io_source_id: OnceLock<SourceId>,
@@ -369,6 +373,7 @@ impl GlobalContext {
             jobserver,
             unstable_flags: CliUnstable::default(),
             unstable_flags_cli: None,
+            #[cfg(not(target_os = "nocturne"))]
             easy: Default::default(),
             crates_io_source_id: Default::default(),
             cache_rustc_info,
@@ -1826,6 +1831,7 @@ impl GlobalContext {
         self.jobserver
     }
 
+    #[cfg(not(target_os = "nocturne"))]
     pub fn http(&self) -> CargoResult<&Mutex<Easy>> {
         let http = self
             .easy
@@ -1848,9 +1854,10 @@ impl GlobalContext {
 
     pub fn http_config(&self) -> CargoResult<&CargoHttpConfig> {
         self.http_config.try_borrow_with(|| {
+            #[cfg_attr(target_os = "nocturne", expect(unused_mut))]
             let mut http = self.get::<CargoHttpConfig>(["http"])?;
-            let curl_v = curl::Version::get();
-            disables_multiplexing_for_bad_curl(curl_v.version(), &mut http, self);
+            #[cfg(not(target_os = "nocturne"))]
+            disables_multiplexing_for_bad_curl(curl::Version::get().version(), &mut http, self);
             Ok(http)
         })
     }
@@ -2563,6 +2570,7 @@ impl Tool {
 /// However, Cargo can still link against old system libcurl if it is from a
 /// custom built one or on macOS. For those cases, multiplexing needs to be
 /// disabled when those versions are detected.
+#[cfg(not(target_os = "nocturne"))]
 fn disables_multiplexing_for_bad_curl(
     curl_version: &str,
     http: &mut CargoHttpConfig,

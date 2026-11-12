@@ -3159,7 +3159,7 @@ fn doctest_with_library_paths() {
                         assert!(paths.contains(&r#"{}"#.into()));
                     }}
                 "##,
-                dylib_path_envvar(),
+                dylib_path_envvar().unwrap(),
                 dir1.display(),
                 dir2.display()
             ),

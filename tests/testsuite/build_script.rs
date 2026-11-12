@@ -7253,7 +7253,7 @@ fn build_script_dylib_search_path_excludes_target_dylibs() {
         return;
     }
 
-    let envvar = dylib_path_envvar();
+    let envvar = dylib_path_envvar().unwrap();
     let target = cross_compile::alternate();
 
     let p = project()

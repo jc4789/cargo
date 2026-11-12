@@ -75,7 +75,7 @@ pub fn rerun_if_env_changed(key: impl AsRef<OsStr>) {
 /// [link-arg]: https://doc.rust-lang.org/rustc/codegen-options/index.html#link-arg
 #[track_caller]
 pub fn rustc_link_arg(flag: &str) {
-    if flag.contains([' ', '\n']) {
+    if flag.contains('\n') {
         panic!("cannot emit rustc-link-arg: invalid flag {flag:?}");
     }
     emit("rustc-link-arg", flag);
@@ -94,7 +94,7 @@ pub fn rustc_link_arg_bin(bin: &str, flag: &str) {
     if !is_ident(bin) {
         panic!("cannot emit rustc-link-arg-bin: invalid bin name {bin:?}");
     }
-    if flag.contains([' ', '\n']) {
+    if flag.contains('\n') {
         panic!("cannot emit rustc-link-arg-bin: invalid flag {flag:?}");
     }
     emit("rustc-link-arg-bin", format_args!("{bin}={flag}"));
@@ -110,7 +110,7 @@ pub fn rustc_link_arg_bin(bin: &str, flag: &str) {
 /// [link-arg]: https://doc.rust-lang.org/rustc/codegen-options/index.html#link-arg
 #[track_caller]
 pub fn rustc_link_arg_bins(flag: &str) {
-    if flag.contains([' ', '\n']) {
+    if flag.contains('\n') {
         panic!("cannot emit rustc-link-arg-bins: invalid flag {flag:?}");
     }
     emit("rustc-link-arg-bins", flag);
@@ -123,7 +123,7 @@ pub fn rustc_link_arg_bins(flag: &str) {
 /// [link-arg]: https://doc.rust-lang.org/rustc/codegen-options/index.html#link-arg
 #[track_caller]
 pub fn rustc_link_arg_tests(flag: &str) {
-    if flag.contains([' ', '\n']) {
+    if flag.contains('\n') {
         panic!("cannot emit rustc-link-arg-tests: invalid flag {flag:?}");
     }
     emit("rustc-link-arg-tests", flag);
@@ -136,7 +136,7 @@ pub fn rustc_link_arg_tests(flag: &str) {
 /// [link-arg]: https://doc.rust-lang.org/rustc/codegen-options/index.html#link-arg
 #[track_caller]
 pub fn rustc_link_arg_examples(flag: &str) {
-    if flag.contains([' ', '\n']) {
+    if flag.contains('\n') {
         panic!("cannot emit rustc-link-arg-examples: invalid flag {flag:?}");
     }
     emit("rustc-link-arg-examples", flag);
@@ -149,7 +149,7 @@ pub fn rustc_link_arg_examples(flag: &str) {
 /// [link-arg]: https://doc.rust-lang.org/rustc/codegen-options/index.html#link-arg
 #[track_caller]
 pub fn rustc_link_arg_benches(flag: &str) {
-    if flag.contains([' ', '\n']) {
+    if flag.contains('\n') {
         panic!("cannot emit rustc-link-arg-benches: invalid flag {flag:?}");
     }
     emit("rustc-link-arg-benches", flag);

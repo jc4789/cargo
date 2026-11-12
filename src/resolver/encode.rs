@@ -112,6 +112,7 @@
 //!   format.
 
 use super::{Resolve, ResolveVersion};
+use crate::sources::registry::port;
 use crate::util::data_structures::{HashMap, HashSet};
 use crate::util::errors::CargoResult;
 use crate::util::interning::InternedString;
@@ -605,8 +606,16 @@ fn encodable_resolve_node(
             None,
         ),
         None => {
+            // Nocturne の crate の差分が足した依存の辺は lock に書かない（sources/registry/port.rs）。
+            let port = port::find(id.source_id(), id.name().as_str(), id.version())
+                .ok()
+                .flatten();
             let mut deps = resolve
                 .deps_not_replaced(id)
+                .filter(|(_, deps)| match &port {
+                    Some(port) => !deps.iter().all(|dep| port.is_added(dep)),
+                    None => true,
+                })
                 .map(|(id, _)| encodable_package_id(id, state, resolve.version()))
                 .collect::<Vec<_>>();
             deps.sort();

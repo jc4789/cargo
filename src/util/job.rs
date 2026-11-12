@@ -47,6 +47,17 @@ mod imp {
     }
 }
 
+/// Nocturne の端末のシェルは Ctrl+C で前面の仕事を木ごと止める（`n_app_stop` の `N_APP_STOP_TREE`）：
+/// cargo が起こした子も一緒に止まるので、ここですることは無い。
+#[cfg(target_os = "nocturne")]
+mod imp {
+    pub type Setup = ();
+
+    pub unsafe fn setup() -> Option<()> {
+        Some(())
+    }
+}
+
 #[cfg(windows)]
 mod imp {
     use std::io;

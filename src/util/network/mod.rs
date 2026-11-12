@@ -7,7 +7,16 @@ use std::net::SocketAddrV4;
 use std::net::SocketAddrV6;
 use std::task::Poll;
 
+// On Nocturne requests go through the system's HTTP client (the C library's `http.h`), not libcurl.
+#[cfg(not(target_os = "nocturne"))]
 pub mod http;
+#[cfg(target_os = "nocturne")]
+#[path = "http_nocturne.rs"]
+pub mod http;
+#[cfg(not(target_os = "nocturne"))]
+pub mod http_async;
+#[cfg(target_os = "nocturne")]
+#[path = "http_async_nocturne.rs"]
 pub mod http_async;
 pub mod proxy;
 pub mod retry;

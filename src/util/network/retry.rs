@@ -190,6 +190,7 @@ impl<'a> Retry<'a> {
 }
 
 fn maybe_spurious(err: &Error) -> bool {
+    #[cfg(not(target_os = "nocturne"))]
     fn maybe_spurious_curl(curl_err: &curl::Error) -> bool {
         curl_err.is_couldnt_connect()
             || curl_err.is_couldnt_resolve_proxy()
@@ -202,6 +203,11 @@ fn maybe_spurious(err: &Error) -> bool {
             || curl_err.is_ssl_connect_error()
             || curl_err.is_partial_file()
     }
+    #[cfg(target_os = "nocturne")]
+    if let Some(async_http_error) = err.downcast_ref::<http_async::Error>() {
+        return async_http_error.is_spurious();
+    }
+    #[cfg(not(target_os = "nocturne"))]
     if let Some(async_http_error) = err.downcast_ref::<http_async::Error>() {
         match async_http_error {
             http_async::Error::Easy(error) => return maybe_spurious_curl(error),
@@ -219,6 +225,7 @@ fn maybe_spurious(err: &Error) -> bool {
             _ => (),
         }
     }
+    #[cfg(not(target_os = "nocturne"))]
     if let Some(curl_err) = err.downcast_ref::<curl::Error>() {
         if maybe_spurious_curl(curl_err) {
             return true;

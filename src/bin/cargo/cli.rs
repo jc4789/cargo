@@ -215,6 +215,7 @@ pub fn get_version_string(is_verbose: bool) -> String {
         }
         writeln!(version_string, "host: {}", env!("RUST_HOST_TARGET")).unwrap();
         add_libgit2(&mut version_string);
+        #[cfg(not(target_os = "nocturne"))]
         add_curl(&mut version_string);
         add_ssl(&mut version_string);
         writeln!(version_string, "os: {}", os_info::get()).unwrap();
@@ -242,6 +243,7 @@ fn add_libgit2(version_string: &mut String) {
     .unwrap();
 }
 
+#[cfg(not(target_os = "nocturne"))]
 fn add_curl(version_string: &mut String) {
     let curl_v = curl::Version::get();
     let vendored = if curl_v.vendored() {

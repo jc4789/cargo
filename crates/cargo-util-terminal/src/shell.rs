@@ -660,6 +660,26 @@ mod imp {
     }
 }
 
+/// Nocturne の端末（端末の窓）は CSI の消しと SGR の色を解し、升目の大きさを答える。
+#[cfg(target_os = "nocturne")]
+mod imp {
+    use super::{Shell, TtyWidth};
+
+    /// 記録の流れ（標準のエラー、`n_log`）がつながる端末に、升目の列の数を問う（`n_terminal_size`）。
+    pub fn stderr_width() -> TtyWidth {
+        let mut size = libc::n_terminal_size::default();
+        if unsafe { libc::n_terminal_size(libc::n_log(), &mut size) } < 0 || size.columns == 0 {
+            return TtyWidth::NoTty;
+        }
+        TtyWidth::Known(size.columns as usize)
+    }
+
+    pub fn err_erase_line(shell: &mut Shell) {
+        // CSI K：カーソルから行の終わりまでを消す。
+        let _ = shell.output.stderr().write_all(b"\x1B[K");
+    }
+}
+
 #[cfg(windows)]
 mod imp {
     use std::{cmp, mem, ptr};

@@ -242,7 +242,10 @@ impl<'gctx> GitRegistry<'gctx> {
         //
         // This way if there's a problem the error gets printed before we even
         // hit the index, which may not actually read this configuration.
+        #[cfg(not(target_os = "nocturne"))]
         self.gctx.http()?;
+        #[cfg(target_os = "nocturne")]
+        self.gctx.http_async()?;
 
         self.prepare()?;
         self.head.set(None);

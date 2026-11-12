@@ -138,6 +138,13 @@ pub fn exit_status_to_string(status: ExitStatus) -> String {
         }
     }
 
+    /// Nocturne のアプリの終わり方（`n_app_result` の `struct n_app_end`）は、`ExitStatus` の Display が
+    /// code か、例外か、打ち切りか、止めたアプリとわけで言う。
+    #[cfg(target_os = "nocturne")]
+    fn status_to_string(status: ExitStatus) -> String {
+        status.to_string()
+    }
+
     #[cfg(windows)]
     fn status_to_string(status: ExitStatus) -> String {
         use windows_sys::Win32::Foundation::*;

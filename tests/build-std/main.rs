@@ -429,7 +429,7 @@ fn test_proc_macro() {
         .build();
 
     p.cargo("test --lib")
-        .env_remove(cargo_util::paths::dylib_path_envvar())
+        .env_remove(cargo_util::paths::dylib_path_envvar().unwrap())
         .build_std()
         .with_stderr_data(str![[r#"
 ...

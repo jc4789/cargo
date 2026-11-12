@@ -794,7 +794,10 @@ fn add_plugin_deps(
     build_scripts: &BuildScripts,
     root_output: &Path,
 ) -> CargoResult<()> {
-    let var = paths::dylib_path_envvar();
+    // 探す道の変数が無い OS（Nocturne）では、plugin の依存の道を渡す先が無い。
+    let Some(var) = paths::dylib_path_envvar() else {
+        return Ok(());
+    };
     let search_path = rustc.get_env(var).unwrap_or_default();
     let mut search_path = env::split_paths(&search_path).collect::<Vec<_>>();
     for (pkg_id, metadata) in &build_scripts.plugins {

@@ -1899,7 +1899,7 @@ fn vv_prints_rustc_env_vars() {
 
 // The tester may already have LD_LIBRARY_PATH=::/foo/bar which leads to a false positive error
 fn setenv_for_removing_empty_component(mut execs: Execs) -> Execs {
-    let v = dylib_path_envvar();
+    let v = dylib_path_envvar().unwrap();
     if let Ok(search_path) = env::var(v) {
         let new_search_path =
             env::join_paths(env::split_paths(&search_path).filter(|e| !e.as_os_str().is_empty()))
@@ -1923,7 +1923,7 @@ fn crate_library_path_env_var() {
                         assert!(!paths.contains(&"".into()));
                     }}
                 "#,
-                dylib_path_envvar()
+                dylib_path_envvar().unwrap()
             ),
         )
         .build();
@@ -1970,7 +1970,7 @@ fn issue_14194_deduplicate_library_path_env_var() {
                         .unwrap();
                     }}
                 "#,
-                dylib_path_envvar(),
+                dylib_path_envvar().unwrap(),
             ),
         )
         .build();
@@ -6654,7 +6654,7 @@ fn should_not_include_build_script_out_dir_path_in_rustc_args() {
 
 #[cargo_test]
 fn should_only_include_dylibs_on_lib_search_path() {
-    let envvar = dylib_path_envvar();
+    let envvar = dylib_path_envvar().unwrap();
     let p = project()
         .file(
             "Cargo.toml",
