@@ -315,9 +315,9 @@ http-transport-reqwest = ["gix/blocking-http-transport-reqwest"]
 workspace = true
 
 [patch.crates-io]
-# Nocturne の部分を持つ libc（library/libc）と crates.io の crate（nocturne-crates、Nocturne の
+# Nocturne の部分を持つ libc と crates.io の crate（どちらも nocturne-crates、Nocturne の
 # ports/rust/build.py が取り出す）。
-libc = { path = "../../../library/libc" }
+libc = { path = "../../../nocturne-crates/libc-0.2.191" }
 anstyle-query = { path = "../../../nocturne-crates/anstyle-query-1.1.5" }
 cc = { path = "../../../nocturne-crates/cc-1.4.3" }
 filetime = { path = "../../../nocturne-crates/filetime-0.2.29" }
