@@ -333,7 +333,7 @@ fn is_executable<P: AsRef<Path>>(path: P) -> bool {
         .map(|metadata| metadata.is_file() && metadata.permissions().mode() & 0o111 != 0)
         .unwrap_or(false)
 }
-/// Nocturne：プログラムは像の頭で分かる（crate is_executable の Nocturne の項）。
+/// Nocturne：プログラムは .NOS のヘッダーの kind で分かる（crate is_executable の Nocturne の項）。
 #[cfg(target_os = "nocturne")]
 fn is_executable<P: AsRef<Path>>(path: P) -> bool {
     is_executable::is_executable(path)
