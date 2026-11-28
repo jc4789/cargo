@@ -763,9 +763,9 @@ mod imp {
         process_builder.exec()
     }
 
-    /// 起動の引数と環境の文字が `KABI_LAUNCH_MAX_BYTES` を超えた。
+    /// 起動の引数と環境の文字が `N_LAUNCH_MAX_BYTES` を超えた。
     pub fn command_line_too_big(err: &io::Error) -> bool {
-        err.raw_os_error() == Some(libc::KABI_ERR_TOO_MANY_ARGUMENTS as i32)
+        err.raw_os_error() == Some(libc::N_ERR_TOO_MANY_ARGUMENTS as i32)
     }
 
     /// Nocturne はアプリが使ったメモリーの一番高い所を記録しない。

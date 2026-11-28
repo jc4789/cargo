@@ -667,8 +667,12 @@ mod imp {
 
     /// 記録の流れ（標準のエラー、`n_log`）がつながる端末に、升目の列の数を問う（`n_terminal_size`）。
     pub fn stderr_width() -> TtyWidth {
-        let mut size = libc::n_terminal_size::default();
-        if unsafe { libc::n_terminal_size(libc::n_log(), &mut size) } < 0 || size.columns == 0 {
+        let mut log = libc::n_handle { handle: -1 };
+        let mut size = libc::n_terminal_grid::default();
+        if unsafe { libc::n_log(&mut log) } < 0
+            || unsafe { libc::n_terminal_size(log, &mut size) } < 0
+            || size.columns == 0
+        {
             return TtyWidth::NoTty;
         }
         TtyWidth::Known(size.columns as usize)
