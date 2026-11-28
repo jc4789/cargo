@@ -47,7 +47,7 @@ mod imp {
     }
 }
 
-/// Nocturne の端末のシェルは Ctrl+C で前面の仕事を木ごと止める（`n_app_stop` の `N_APP_STOP_TREE`）：
+/// Nocturne の端末のシェルは Ctrl+C で前面の仕事を木ごと止める（`n_app_stop` の `KABI_APP_STOP_TREE`）：
 /// cargo が起こした子も一緒に止まるので、ここですることは無い。
 #[cfg(target_os = "nocturne")]
 mod imp {
