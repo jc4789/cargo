@@ -249,6 +249,7 @@ git2-curl.workspace = true
 gix = { workspace = true, features = ["blocking-http-transport-curl"] }
 
 [target.'cfg(target_os = "nocturne")'.dependencies]
+blake3 = { workspace = true, features = ["pure"] }
 gix = { workspace = true, features = ["blocking-network-client"] }
 is_executable.workspace = true
 libc.workspace = true
@@ -335,5 +336,7 @@ os_info = { path = "../../../nocturne-crates/os_info-3.15.0" }
 tar = { path = "../../../nocturne-crates/tar-0.4.46" }
 tempfile = { path = "../../../nocturne-crates/tempfile-3.27.0" }
 url = { path = "../../../nocturne-crates/url-2.5.8" }
+zlib-rs = { path = "../../../nocturne-crates/zlib-rs-0.6.4" }
+rusqlite = { path = "../../../nocturne-crates/rusqlite-0.40.1" }
 # cargo の中の home（std の home_dir を使う）。
 home = { path = "crates/home" }

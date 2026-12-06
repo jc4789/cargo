@@ -1,5 +1,5 @@
-//! HTTP requests through Nocturne's HTTP client, the C library's `http.h` (HTTP/1.1 and HTTP/2
-//! over its TLS). One request runs on one thread from its start to its end, and the requests of
+//! HTTP requests through Nocturne's HTTP client (`http.NLIB` / `user/lib/http/include/http.h`).
+//! One request runs on one thread from its start to its end, and the requests of
 //! many threads share the client's connections, HTTP/2 multiplexing them. [`Client::request`]
 //! therefore hands each request to a worker thread of the [`Client`], starting one when every
 //! worker is busy.
@@ -18,6 +18,136 @@ use tracing::debug;
 use url::Url;
 
 use crate::util::network::http::{HandleConfiguration, HttpTimeout};
+
+/// `user/lib/http/include/http.h` および `net_stream.h` の現行 64 bit (ILP64) ネイティブ ABI 定義。
+mod http_ffi {
+    use core::ffi::{c_char, c_int, c_void};
+    use core::mem::{offset_of, size_of};
+
+    pub const HTTP_ACCEPT_ENCODING: &[u8] = b"gzip, deflate, br\0";
+
+    pub const HTTP_ERR_DNS_TEMP: u64 = 1;
+    pub const HTTP_ERR_DNS_NOT_FOUND: u64 = 2;
+    pub const HTTP_ERR_CONNECT: u64 = 3;
+    pub const HTTP_ERR_TIMEOUT: u64 = 4;
+    pub const HTTP_ERR_RESET: u64 = 5;
+    pub const HTTP_ERR_PROTOCOL: u64 = 6;
+    pub const HTTP_ERR_TLS_VERIFY: u64 = 7;
+    pub const HTTP_ERR_CANCELLED: u64 = 8;
+    pub const HTTP_ERR_NO_MEMORY: u64 = 9;
+    pub const HTTP_ERR_UNPROCESSED: u64 = 11;
+
+    pub type HttpBodyCb = unsafe extern "C" fn(ctx: *mut c_void, data: *const c_char, n: usize) -> c_int;
+    pub type HttpHeaderCb = unsafe extern "C" fn(ctx: *mut c_void, line: *const c_char, n: usize) -> c_int;
+    pub type HttpHeadersCb = unsafe extern "C" fn(ctx: *mut c_void, response: *const HttpResp) -> c_int;
+    pub type HttpUploadCb = unsafe extern "C" fn(ctx: *mut c_void, transmitted: usize, total: usize) -> c_int;
+
+    #[repr(C)]
+    pub struct HttpReq {
+        pub method: *const c_char,
+        pub url: *const c_char,
+        pub headers: *const c_char,
+        pub body: *const c_void,
+        pub body_len: usize,
+        pub timeout_ms: c_int,
+        pub on_body: Option<HttpBodyCb>,
+        pub ctx: *mut c_void,
+        pub on_header: Option<HttpHeaderCb>,
+    }
+
+    #[repr(C)]
+    pub struct HttpResp {
+        pub status: c_int,
+        pub headers: [c_char; 4096],
+        pub body: *mut c_char,
+        pub body_len: usize,
+        pub error: [c_char; 160],
+        pub status_text: [c_char; 256],
+        pub headers_full: *mut c_char,
+        pub headers_len: usize,
+        pub status_text_full: *mut c_char,
+    }
+
+    impl Default for HttpResp {
+        fn default() -> Self {
+            unsafe { core::mem::zeroed() }
+        }
+    }
+
+    #[repr(C)]
+    pub struct HttpStreamHooks {
+        pub headers: Option<HttpHeadersCb>,
+        pub upload: Option<HttpUploadCb>,
+        pub cancel: libc::n_handle,
+    }
+
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct HttpConnectionTiming {
+        pub domain_lookup_start: u64,
+        pub domain_lookup_end: u64,
+        pub connect_start: u64,
+        pub connect_end: u64,
+        pub secure_connection_start: u64,
+        pub protocol: [c_char; 16],
+    }
+
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    pub struct HttpTransportResult {
+        pub error: u64,
+        pub phase: u64,
+        pub request_bytes_sent: usize,
+        pub response_bytes_received: usize,
+        pub reused: bool,
+        pub request_unprocessed: bool,
+        pub connection_id: u64,
+        pub stream_id: u32,
+        pub http2: bool,
+        pub connection: HttpConnectionTiming,
+        pub request_start: u64,
+        pub first_interim_response_start: u64,
+        pub final_response_start: u64,
+        pub encoded_body_size: u64,
+        pub content_encoding: [c_char; 16],
+    }
+
+    impl Default for HttpTransportResult {
+        fn default() -> Self {
+            unsafe { core::mem::zeroed() }
+        }
+    }
+
+    const _: () = {
+        assert!(size_of::<HttpReq>() == 72);
+        assert!(size_of::<HttpResp>() == 4560);
+        assert!(offset_of!(HttpResp, error) == 4120);
+        assert!(size_of::<HttpStreamHooks>() == 24);
+        assert!(size_of::<HttpConnectionTiming>() == 56);
+        assert!(size_of::<HttpTransportResult>() == 160);
+    };
+
+    #[link(name = "http")]
+    unsafe extern "C" {
+        pub fn http_request_stream_ex(
+            rq: *const HttpReq,
+            resp: *mut HttpResp,
+            body_limit: usize,
+            hooks: *const HttpStreamHooks,
+            timing: *mut c_void,
+            partition: *const c_char,
+            result: *mut HttpTransportResult,
+        ) -> c_int;
+        pub fn http_resp_free(resp: *mut HttpResp);
+        pub fn http_response_headers(resp: *const HttpResp) -> *const c_char;
+        pub fn http_header(
+            resp: *const HttpResp,
+            name: *const c_char,
+            out: *mut c_char,
+            n: usize,
+        ) -> *mut c_char;
+    }
+}
 
 type Response = http::Response<Vec<u8>>;
 type Request = http::Request<Vec<u8>>;
@@ -71,18 +201,18 @@ pub enum Failure {
 }
 
 impl Failure {
-    fn of(kind: libc::http_error_kind) -> Failure {
+    fn of(kind: u64) -> Failure {
         match kind {
-            libc::HTTP_ERR_DNS_NOT_FOUND => Failure::NameNotFound,
-            libc::HTTP_ERR_DNS_TEMP => Failure::NameLookup,
-            libc::HTTP_ERR_CONNECT => Failure::Connect,
-            libc::HTTP_ERR_TIMEOUT => Failure::Timeout,
-            libc::HTTP_ERR_RESET => Failure::Reset,
-            libc::HTTP_ERR_PROTOCOL => Failure::Protocol,
-            libc::HTTP_ERR_TLS_VERIFY => Failure::Certificate,
-            libc::HTTP_ERR_CANCELLED => Failure::Cancelled,
-            libc::HTTP_ERR_NO_MEMORY => Failure::OutOfMemory,
-            libc::HTTP_ERR_UNPROCESSED => Failure::Unprocessed,
+            http_ffi::HTTP_ERR_DNS_NOT_FOUND => Failure::NameNotFound,
+            http_ffi::HTTP_ERR_DNS_TEMP => Failure::NameLookup,
+            http_ffi::HTTP_ERR_CONNECT => Failure::Connect,
+            http_ffi::HTTP_ERR_TIMEOUT => Failure::Timeout,
+            http_ffi::HTTP_ERR_RESET => Failure::Reset,
+            http_ffi::HTTP_ERR_PROTOCOL => Failure::Protocol,
+            http_ffi::HTTP_ERR_TLS_VERIFY => Failure::Certificate,
+            http_ffi::HTTP_ERR_CANCELLED => Failure::Cancelled,
+            http_ffi::HTTP_ERR_NO_MEMORY => Failure::OutOfMemory,
+            http_ffi::HTTP_ERR_UNPROCESSED => Failure::Unprocessed,
             _ => Failure::Io,
         }
     }
@@ -251,8 +381,6 @@ fn perform(settings: &Settings, request: Request) -> HttpResult<Response> {
         if !matches!(next.scheme(), "http" | "https") {
             return Err(bad());
         }
-        // A POST that 301 or 302 answered, and anything but GET or HEAD that 303 answered, goes
-        // on as a GET without its body (HTTP-redirect fetch, step 12).
         let post = parts.method == http::Method::POST;
         let get_or_head = parts.method == http::Method::GET || parts.method == http::Method::HEAD;
         if (matches!(status, 301 | 302) && post) || (status == 303 && !get_or_head) {
@@ -267,7 +395,6 @@ fn perform(settings: &Settings, request: Request) -> HttpResult<Response> {
                 parts.headers.remove(name);
             }
         }
-        // Credentials go only to the origin they were given for (step 13).
         if current.origin() != next.origin() {
             parts.headers.remove(http::header::AUTHORIZATION);
             parts.headers.remove(http::header::COOKIE);
@@ -281,7 +408,6 @@ fn perform(settings: &Settings, request: Request) -> HttpResult<Response> {
 struct Progress<'a> {
     settings: &'a Settings,
     body: Vec<u8>,
-    /// What this exchange adds to `Settings::dl_remaining`.
     remaining: i64,
     window_start: Instant,
     window_bytes: u64,
@@ -301,8 +427,6 @@ impl Progress<'_> {
         self.window_bytes += n as u64;
     }
 
-    /// Whether the exchange made too little progress over a whole window (as libcurl's low speed
-    /// limit); a new window starts when it made enough.
     fn stalled(&mut self) -> bool {
         let timeout = &self.settings.timeout;
         if self.window_start.elapsed() < timeout.dur {
@@ -330,11 +454,11 @@ impl Drop for Progress<'_> {
     }
 }
 
-unsafe extern "C" fn on_headers(ctx: *mut c_void, response: *const libc::http_resp) -> c_int {
+unsafe extern "C" fn on_headers(ctx: *mut c_void, response: *const http_ffi::HttpResp) -> c_int {
     let progress = unsafe { &mut *ctx.cast::<Progress<'_>>() };
     let mut text = [0 as c_char; 32];
     let length = unsafe {
-        libc::http_header(response, c"Content-Length".as_ptr(), text.as_mut_ptr(), text.len())
+        http_ffi::http_header(response, c"Content-Length".as_ptr(), text.as_mut_ptr(), text.len())
     };
     if !length.is_null() {
         let length = unsafe { CStr::from_ptr(length) };
@@ -379,7 +503,7 @@ fn exchange(
         fields.push_str(&format!("User-Agent: {}\r\n", settings.useragent));
     }
     if !headers.contains_key(http::header::ACCEPT_ENCODING) {
-        let codings = CStr::from_bytes_with_nul(libc::HTTP_ACCEPT_ENCODING).unwrap();
+        let codings = CStr::from_bytes_with_nul(http_ffi::HTTP_ACCEPT_ENCODING).unwrap();
         fields.push_str(&format!("Accept-Encoding: {}\r\n", codings.to_str().unwrap()));
     }
     if settings.verbose {
@@ -403,7 +527,7 @@ fn exchange(
         window_bytes: 0,
         too_slow: None,
     };
-    let request = libc::http_req {
+    let request = http_ffi::HttpReq {
         method: c_method.as_ptr(),
         url: c_url.as_ptr(),
         headers: c_fields.as_ptr(),
@@ -422,17 +546,15 @@ fn exchange(
         ctx: (&raw mut progress).cast(),
         on_header: None,
     };
-    // 交換を取り消す者は無い：速さの下限は本文のバイトが着くたびに見る（`on_body`）。限りの時間より長く何も
-    // 着かなければ、client の時間の限り（`timeout_ms`）が終える。
-    let hooks = libc::http_stream_hooks {
+    let hooks = http_ffi::HttpStreamHooks {
         headers: Some(on_headers),
         upload: None,
-        cancel: -1,
+        cancel: 0,
     };
-    let mut response = libc::http_resp::default();
-    let mut result = libc::http_transport_result::default();
+    let mut response = http_ffi::HttpResp::default();
+    let mut result = http_ffi::HttpTransportResult::default();
     let r = unsafe {
-        libc::http_request_stream_ex(
+        http_ffi::http_request_stream_ex(
             &request,
             &mut response,
             0,
@@ -452,13 +574,13 @@ fn exchange(
     } else {
         respond(settings, &response, std::mem::take(&mut progress.body))
     };
-    unsafe { libc::http_resp_free(&mut response) };
+    unsafe { http_ffi::http_resp_free(&mut response) };
     outcome
 }
 
 /// The response the system's client received, its body already read.
-fn respond(settings: &Settings, raw: &libc::http_resp, body: Vec<u8>) -> HttpResult<Response> {
-    let fields = unsafe { CStr::from_ptr(libc::http_response_headers(raw)) }.to_string_lossy();
+fn respond(settings: &Settings, raw: &http_ffi::HttpResp, body: Vec<u8>) -> HttpResult<Response> {
+    let fields = unsafe { CStr::from_ptr(http_ffi::http_response_headers(raw)) }.to_string_lossy();
     if settings.verbose {
         log_fields("<", &format!("{}\r\n{fields}", raw.status));
     }
